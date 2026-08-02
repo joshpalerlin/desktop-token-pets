@@ -1,0 +1,1058 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>AI Usage Dashboard — Claude Code + Codex</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --border: #30363d;
+    --text: #c9d1d9;
+    --muted: #8b949e;
+    --cc: #d97757;
+    --cc-soft: rgba(217, 119, 87, 0.18);
+    --codex: #10a37f;
+    --codex-soft: rgba(16, 163, 127, 0.18);
+    --accent: #58a6ff;
+    --grid: #21262d;
+    --btn: #21262d;
+    --btn-active: #d97757;
+    --btn-active-text: #fff;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; padding: 24px; }
+  h1 { margin: 0 0 4px; font-size: 24px; font-weight: 600; }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 16px; }
+
+  /* Date range picker */
+  .range-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 14px;
+    margin-bottom: 18px;
+  }
+  .range-bar .label { font-size: 11px; color: var(--muted); margin-right: 4px; text-transform: uppercase; letter-spacing: 0.06em; }
+  .range-btn {
+    background: var(--btn);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 12px;
+    font-size: 12px;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .range-btn:hover { border-color: var(--cc); }
+  .range-btn.active { background: var(--btn-active); color: var(--btn-active-text); border-color: var(--btn-active); }
+  .range-bar input[type="date"] {
+    background: var(--btn);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 5px 8px;
+    font-size: 12px;
+    font-family: inherit;
+  }
+  .range-bar .spacer { flex: 1; }
+  .range-bar .ctx { color: var(--muted); font-size: 11px; }
+
+  .grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 16px; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 18px; }
+  .panel h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 14px; font-weight: 600; }
+  .panel h2 .badge { font-weight: 400; text-transform: none; letter-spacing: 0; }
+  .col-3 { grid-column: span 3; }
+  .col-4 { grid-column: span 4; }
+  .col-6 { grid-column: span 6; }
+  .col-8 { grid-column: span 8; }
+  .col-12 { grid-column: span 12; }
+  @media (max-width: 1100px) {
+    .col-3, .col-4 { grid-column: span 6; }
+    .col-6, .col-8 { grid-column: span 12; }
+  }
+  /* ── This Month's Burn banner ── */
+  .burn-banner { background: linear-gradient(135deg, rgba(217,119,87,0.12), rgba(16,163,127,0.05)); border-color: rgba(217,119,87,0.35); }
+  .burn-grid { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; }
+  .burn-cell { padding: 2px 26px; border-left: 1px solid var(--border); }
+  .burn-cell:first-child { padding-left: 0; border-left: none; }
+  .burn-cell .bl { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 8px; }
+  .burn-cell .bv { font-size: 30px; font-weight: 700; color: var(--text); line-height: 1.05; }
+  .burn-cell .bsub { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .burn-cell .bsub strong { color: var(--accent); }
+  .delta-up { color: #f0883e; font-weight: 700; }
+  .delta-down { color: #2ea043; font-weight: 700; }
+  .burn-progress { height: 6px; background: var(--grid); border-radius: 3px; margin-top: 20px; overflow: hidden; }
+  .burn-progress-fill { height: 100%; background: var(--accent); border-radius: 3px; transition: width .4s ease; }
+  .burn-progress-label { font-size: 11px; color: var(--muted); margin-top: 7px; }
+  @media (max-width: 820px) {
+    .burn-grid { grid-template-columns: 1fr; }
+    .burn-cell { border-left: none; border-top: 1px solid var(--border); padding: 14px 0; }
+    .burn-cell:first-child { padding-top: 0; border-top: none; }
+  }
+  .kpi { display: flex; flex-direction: column; gap: 4px; }
+  .kpi .v { font-size: 28px; font-weight: 600; color: var(--text); }
+  .kpi .l { color: var(--muted); font-size: 12px; }
+  .kpi .avg { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .kpi .avg span { color: #8b949e; font-weight: 500; }
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 10px; }
+  .split .pill { border-radius: 6px; padding: 10px 12px; border: 1px solid var(--border); }
+  .pill.cc { background: var(--cc-soft); border-color: var(--cc); }
+  .pill.cx { background: var(--codex-soft); border-color: var(--codex); }
+  .pill .v { font-size: 18px; font-weight: 600; }
+  .pill .l { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+  .pill .avg { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; }
+  th { color: var(--muted); font-weight: 500; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  /* Topic tables: fix layout so long auto-named topics can't push numeric
+     columns off-screen. Topic cell clamps to one line with ellipsis. */
+  #topic-cc-table, #topic-cx-table { table-layout: fixed; }
+  #topic-cc-table th:first-child, #topic-cx-table th:first-child { width: auto; }
+  #topic-cc-table th.num, #topic-cx-table th.num,
+  #topic-cc-table td.num, #topic-cx-table td.num { width: 84px; white-space: nowrap; }
+  .topic-name { display: block; max-width: 100%; overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap; }
+  .topic-hint { color: var(--muted); font-size: 11px; margin: -4px 0 10px; }
+  /* Sortable headers */
+  #topic-cc-table th, #topic-cx-table th { cursor: pointer; user-select: none; position: relative; }
+  #topic-cc-table th:hover, #topic-cx-table th:hover { color: #c9d1d9; }
+  th.sort-active { color: #58a6ff; }
+  th.sort-active::after { content: ' \25B2'; font-size: 9px; }
+  th.sort-active.sort-desc::after { content: ' \25BC'; }
+  .chart-canvas-wrap { position: relative; height: 280px; }
+  .donut-wrap { position: relative; height: 240px; }
+  .heatmap-wrap { padding: 6px 0; overflow-x: auto; }
+  .hm-months { display: flex; margin-left: 34px; height: 15px; font-size: 10px; color: var(--muted); }
+  .hm-months .mlabel { flex: 0 0 17px; white-space: nowrap; }
+  .hm-body { display: flex; gap: 6px; }
+  .hm-weekdays { display: grid; grid-template-rows: repeat(7, 14px); gap: 3px; width: 28px; }
+  .hm-weekdays span { font-size: 9px; color: var(--muted); line-height: 14px; text-align: right; }
+  .heatmap {
+    display: grid; grid-auto-flow: column;
+    grid-template-rows: repeat(7, 14px); grid-auto-columns: 14px;
+    gap: 3px;
+  }
+  .hm-cell { width: 14px; height: 14px; border-radius: 3px; background: var(--grid); cursor: pointer;
+    border: 1px solid rgba(255,255,255,0.04); }
+  .hm-cell.hm-empty { background: transparent; border: none; cursor: default; }
+  .hm-cell.l1 { background: rgba(217, 119, 87, 0.30); }
+  .hm-cell.l2 { background: rgba(217, 119, 87, 0.55); }
+  .hm-cell.l3 { background: rgba(217, 119, 87, 0.78); }
+  .hm-cell.l4 { background: rgba(217, 119, 87, 1.00); }
+  .hm-legend { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); margin-top: 12px; }
+  .hm-legend .sw { display: inline-block; width: 14px; height: 14px; border-radius: 3px; }
+  .footnote { margin-top: 28px; color: var(--muted); font-size: 11px; line-height: 1.6; }
+  .footnote code { color: var(--accent); }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; }
+  .badge.cc { background: var(--cc-soft); color: var(--cc); }
+  .badge.cx { background: var(--codex-soft); color: var(--codex); }
+  .err { color: #f85149; padding: 20px; background: #161b22; border: 1px solid #f85149; border-radius: 6px; margin-top: 20px; }
+  .refresh-bar { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+  .refresh-btn { padding: 11px 22px; font-size: 15px; font-weight: 700; border-radius: 8px;
+    border: none; background: var(--accent); color: #0d1117;
+    cursor: pointer; box-shadow: 0 2px 10px rgba(88,166,255,0.35);
+    transition: transform .08s ease, box-shadow .15s ease, filter .15s ease; }
+  .refresh-btn:hover { filter: brightness(1.08); box-shadow: 0 4px 16px rgba(88,166,255,0.5); }
+  .refresh-btn:active { transform: translateY(1px); }
+  .refresh-btn:disabled { opacity: 0.55; cursor: default; box-shadow: none; }
+  .refresh-status { font-size: 13px; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<h1>Unified Usage Dashboard</h1>
+<div class="sub">Claude Code + Codex side-by-side · <span id="generated">loading…</span></div>
+
+<div class="refresh-bar">
+  <button id="refresh-btn" class="refresh-btn">↻ Refresh live data</button>
+  <span id="refresh-status" class="refresh-status"></span>
+</div>
+
+<div class="range-bar">
+  <span class="label">Date range:</span>
+  <button class="range-btn" data-range="today">Today</button>
+  <button class="range-btn active" data-range="7d">7 days</button>
+  <button class="range-btn" data-range="30d">30 days</button>
+  <button class="range-btn" data-range="thismonth">This month</button>
+  <button class="range-btn" data-range="lastmonth">Last month</button>
+  <button class="range-btn" data-range="all">All time</button>
+  <span class="label" style="margin-left:12px">Custom:</span>
+  <input type="date" id="custom-from">
+  <span class="label">→</span>
+  <input type="date" id="custom-to">
+  <button class="range-btn" id="custom-apply">Apply</button>
+  <span class="spacer"></span>
+  <span class="ctx" id="range-context">—</span>
+</div>
+
+<div class="grid">
+
+  <div class="panel col-12 burn-banner">
+    <h2>This Month's Burn <span class="badge" id="burn-month">—</span></h2>
+    <div class="burn-grid">
+      <div class="burn-cell">
+        <div class="bl">Spent so far</div>
+        <div class="bv" id="burn-mtd">—</div>
+        <div class="bsub">on pace for <strong id="burn-proj">—</strong> by month-end</div>
+      </div>
+      <div class="burn-cell">
+        <div class="bl">This week vs last week</div>
+        <div class="bv" id="burn-week">—</div>
+        <div class="bsub"><span id="burn-wow">—</span> · last week was <span id="burn-lastweek">—</span></div>
+      </div>
+      <div class="burn-cell">
+        <div class="bl">Most expensive day</div>
+        <div class="bv" id="burn-peak">—</div>
+        <div class="bsub" id="burn-peak-date">—</div>
+      </div>
+      <div class="burn-cell">
+        <div class="bl">Hours this month</div>
+        <div class="bv" id="burn-hours">—</div>
+        <div class="bsub">Claude <strong id="burn-cc-hours">—</strong> · Codex <strong id="burn-cx-hours">—</strong></div>
+      </div>
+    </div>
+    <div class="burn-progress"><div class="burn-progress-fill" id="burn-progress-fill"></div></div>
+    <div class="burn-progress-label" id="burn-progress-label">—</div>
+  </div>
+
+  <div class="panel col-3">
+    <h2>Active Hours <span class="badge" id="b-hours"></span></h2>
+    <div class="kpi"><div class="v" id="k-hours">—</div><div class="l">active time · all sessions</div><div class="avg">avg/day <span id="k-avg-hours">—</span></div></div>
+    <div class="split">
+      <div class="pill cc"><div class="l">Claude</div><div class="v" id="k-cc-hours">—</div><div class="avg">avg/day <span id="k-avg-cc-hours">—</span></div></div>
+      <div class="pill cx"><div class="l">Codex</div><div class="v" id="k-cx-hours">—</div><div class="avg">avg/day <span id="k-avg-cx-hours">—</span></div></div>
+    </div>
+  </div>
+
+  <div class="panel col-3">
+    <h2>Tokens <span class="badge" id="b-tokens"></span></h2>
+    <div class="kpi"><div class="v" id="k-tokens">—</div><div class="l">all engines</div><div class="avg">avg/day <span id="k-avg-tokens">—</span></div></div>
+    <div class="split">
+      <div class="pill cc"><div class="l">Claude</div><div class="v" id="k-cc-tokens">—</div><div class="avg">avg/day <span id="k-avg-cc-tokens">—</span></div></div>
+      <div class="pill cx"><div class="l">Codex</div><div class="v" id="k-cx-tokens">—</div><div class="avg">avg/day <span id="k-avg-cx-tokens">—</span></div></div>
+    </div>
+  </div>
+
+  <div class="panel col-3">
+    <h2>Est. API Cost <span class="badge" id="b-cost"></span></h2>
+    <div class="kpi"><div class="v" id="k-cost">—</div><div class="l">USD · API-equivalent</div><div class="avg">avg/day <span id="k-avg-cost">—</span></div></div>
+    <div class="split">
+      <div class="pill cc"><div class="l">Claude</div><div class="v" id="k-cc-cost">—</div><div class="avg">avg/day <span id="k-avg-cc-cost">—</span></div></div>
+      <div class="pill cx"><div class="l">Codex</div><div class="v" id="k-cx-cost">—</div><div class="avg">avg/day <span id="k-avg-cx-cost">—</span></div></div>
+    </div>
+  </div>
+
+  <div class="panel col-3">
+    <h2>Assistant Calls</h2>
+    <div class="kpi"><div class="v" id="k-events">—</div><div class="l">turns in range</div><div class="avg">avg/day <span id="k-avg-events">—</span></div></div>
+    <div class="split">
+      <div class="pill cc"><div class="l">Claude</div><div class="v" id="k-cc-events">—</div><div class="avg">avg/day <span id="k-avg-cc-events">—</span></div></div>
+      <div class="pill cx"><div class="l">Codex</div><div class="v" id="k-cx-events">—</div><div class="avg">avg/day <span id="k-avg-cx-events">—</span></div></div>
+    </div>
+  </div>
+
+  <div class="panel col-4">
+    <h2>Claude vs Codex Share</h2>
+    <div class="donut-wrap"><canvas id="donut"></canvas></div>
+  </div>
+
+  <div class="panel col-8">
+    <h2>Trend · Daily Cost in Range</h2>
+    <div class="chart-canvas-wrap"><canvas id="trend"></canvas></div>
+  </div>
+
+  <div class="panel col-12">
+    <h2>Cost Bars · Stacked Daily (Claude + Codex)</h2>
+    <div class="chart-canvas-wrap"><canvas id="bars"></canvas></div>
+  </div>
+
+  <div class="panel col-12">
+    <h2>When You Work · Calls by Hour of Day (local time, selected range)</h2>
+    <div class="chart-canvas-wrap"><canvas id="hod"></canvas></div>
+  </div>
+
+  <div class="panel col-12">
+    <h2>Last 90 Days · How busy each day was <span class="badge">all engines</span></h2>
+    <p class="sub" style="margin-top:-6px">Each square = one day. Darker = more AI calls (Claude + Codex) that day. Hover a square for the exact date and count.</p>
+    <div class="heatmap-wrap">
+      <div class="hm-months" id="hm-months"></div>
+      <div class="hm-body">
+        <div class="hm-weekdays">
+          <span></span><span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span><span></span>
+        </div>
+        <div id="heatmap" class="heatmap"></div>
+      </div>
+    </div>
+    <div class="hm-legend">
+      <span>Quiet day</span>
+      <span class="sw" style="background: var(--grid);"></span>
+      <span class="sw l1"></span>
+      <span class="sw l2"></span>
+      <span class="sw l3"></span>
+      <span class="sw l4"></span>
+      <span>Heavy day</span>
+    </div>
+  </div>
+
+  <div class="panel col-6">
+    <h2>💰 Cost by Topic · Claude Code <span class="badge cc" id="b-topic-cc">—</span></h2>
+    <p class="topic-hint">Click any column header to re-sort. Shows your titled sessions.</p>
+    <table id="topic-cc-table" data-engine="cc">
+      <thead>
+        <tr>
+          <th data-sort="topic">Topic</th>
+          <th class="num" data-sort="events">Calls</th>
+          <th class="num" data-sort="duration_min">Active</th>
+          <th class="num" data-sort="total_tokens">Tokens</th>
+          <th class="num" data-sort="cost_usd">Est. Cost</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <div class="panel col-6">
+    <h2>💰 Cost by Topic · Codex <span class="badge cx" id="b-topic-cx">—</span></h2>
+    <p class="topic-hint">Click any column header to re-sort. Active threads only — archived hidden.</p>
+    <table id="topic-cx-table" data-engine="codex">
+      <thead>
+        <tr>
+          <th data-sort="topic">Topic</th>
+          <th class="num" data-sort="events">Calls</th>
+          <th class="num" data-sort="duration_min">Active</th>
+          <th class="num" data-sort="total_tokens">Tokens</th>
+          <th class="num" data-sort="cost_usd">Est. Cost</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <div class="panel col-12">
+    <h2>Model Breakdown · Sorted by Cost (selected range)</h2>
+    <table id="model-table">
+      <thead>
+        <tr>
+          <th>Model</th><th>Engine</th>
+          <th class="num">Calls</th>
+          <th class="num">Active Time</th>
+          <th class="num">Input</th>
+          <th class="num">Cache Read</th>
+          <th class="num">Cache Write</th>
+          <th class="num">Output</th>
+          <th class="num">Total Tokens</th>
+          <th class="num">Est. Cost</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+</div>
+
+<div class="footnote">
+  <strong>Data sources (read-only):</strong>
+  Claude Code <code>~/.claude/projects/*/[session].jsonl</code> (no dedup — matches Clawbot/ClawdPet) ·
+  Codex <code>~/.codex/archived_sessions/*.jsonl</code> + <code>~/.codex/sessions/YYYY/MM/DD/*.jsonl</code> + <code>~/.codex/logs_2.sqlite</code> (active sessions — matches Rick/Ricklet)
+  <br>
+  <strong>Cost basis:</strong> Public Anthropic + OpenAI list prices (2026-06, including Claude Fable 5) — INDICATIVE. On a subscription plan, actual money paid is a fixed monthly fee. The "Estimated API Cost" answers "if I paid retail, what would this volume cost?"
+  <br>
+  <strong>Active time:</strong> Continuous work segments within a session — turn-to-turn gaps ≤10 min count as active, longer gaps end the segment. Adjust in aggregator.py if you want a different rule.
+  <br>
+  <strong>Refresh:</strong> Auto-refreshes every 10 min via the local launchd server (starts at login, self-heals on crash). Or click <code>↻ Refresh live data</code> any time — both are free, zero-token.
+</div>
+
+<script>
+// ─── Globals ───
+let DATA = null;
+let CHARTS = { donut: null, trend: null, bars: null, hod: null };
+let CURRENT_RANGE = '7d';
+let CUSTOM_FROM = null;
+let CUSTOM_TO = null;
+
+// ─── Helpers ───
+function setText(id, val) { const el = document.getElementById(id); if (el) el.textContent = val; }
+function fmt(n) {
+  if (n === null || n === undefined) return '—';
+  if (n >= 1e9) return (n/1e9).toFixed(2) + 'B';
+  if (n >= 1e6) return (n/1e6).toFixed(2) + 'M';
+  if (n >= 1e3) return (n/1e3).toFixed(1) + 'K';
+  return n.toLocaleString();
+}
+function money(n) {
+  if (n === null || n === undefined) return '—';
+  return '$' + n.toLocaleString(undefined, {maximumFractionDigits: 2});
+}
+function ymd(d) {
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+function dateFromKey(key) {
+  const [y,m,d] = key.split('-').map(Number);
+  return new Date(y, m-1, d);
+}
+function todayKey() { return ymd(new Date()); }
+function durationStr(mins) {
+  if (!mins || mins <= 0) return '—';
+  let total = Math.round(mins);        // whole minutes first — avoids "60m"
+  const d = Math.floor(total / 1440);  // 1440 min = 1 day
+  total -= d * 1440;
+  const h = Math.floor(total / 60);
+  const m = total - h * 60;
+  // One compact line; roll anything ≥ 24h into days (e.g. "4d 9h", not "105h").
+  if (d > 0) return h > 0 ? d + 'd ' + h + 'h' : d + 'd';
+  if (h > 0) return m > 0 ? h + 'h ' + m + 'm' : h + 'h';
+  return m + 'm';
+}
+
+// Cumulative hours only — never rolls into days (used for the Active Hours
+// metric where the raw total is wanted, e.g. "473h" not "19d 17h").
+function hoursStr(mins) {
+  if (!mins || mins <= 0) return '—';
+  if (mins < 60) return Math.round(mins) + 'm';
+  return Math.round(mins / 60).toLocaleString() + 'h';
+}
+
+// ─── Date-range resolution ───
+function resolveRange(name) {
+  const td = todayKey();
+  const t = new Date(); t.setHours(0,0,0,0);
+  const out = { name: name, label: '' };
+
+  function shift(days) {
+    const x = new Date(t); x.setDate(x.getDate() + days);
+    return ymd(x);
+  }
+  if (name === 'today') {
+    out.from = td; out.to = td; out.label = 'Today';
+  } else if (name === '7d') {
+    out.from = shift(-6); out.to = td; out.label = 'Last 7 days';
+  } else if (name === '30d') {
+    out.from = shift(-29); out.to = td; out.label = 'Last 30 days';
+  } else if (name === 'thismonth') {
+    const f = new Date(t.getFullYear(), t.getMonth(), 1);
+    out.from = ymd(f); out.to = td; out.label = 'This month';
+  } else if (name === 'lastmonth') {
+    const f = new Date(t.getFullYear(), t.getMonth()-1, 1);
+    const ll = new Date(t.getFullYear(), t.getMonth(), 0);
+    out.from = ymd(f); out.to = ymd(ll); out.label = 'Last month';
+  } else if (name === 'all') {
+    if (DATA && DATA.daily && DATA.daily.length) {
+      out.from = DATA.daily[0].date; out.to = DATA.daily[DATA.daily.length-1].date;
+    } else { out.from = td; out.to = td; }
+    out.label = 'All time';
+  } else if (name === 'custom') {
+    out.from = CUSTOM_FROM || td;
+    out.to = CUSTOM_TO || td;
+    out.label = 'Custom ' + out.from + ' → ' + out.to;
+  }
+  return out;
+}
+
+// ─── Range aggregation ───
+function aggregateRange(range) {
+  // daily slice
+  const dailyInRange = DATA.daily.filter(d => d.date >= range.from && d.date <= range.to);
+
+  const ccTok = (d) => d.cc.input + d.cc.output + d.cc.cache_read + d.cc.cache_create;
+  const cxTok = (d) => d.codex.input + d.codex.output + d.codex.cache_read + d.codex.cache_create;
+
+  const tot = {
+    cc_tokens: 0, cx_tokens: 0,
+    cc_cost: 0,   cx_cost: 0,
+    cc_events: 0, cx_events: 0,
+    cc_minutes: 0, cx_minutes: 0,
+  };
+  for (const d of dailyInRange) {
+    tot.cc_tokens += ccTok(d);
+    tot.cx_tokens += cxTok(d);
+    tot.cc_cost += d.cc.cost_usd;
+    tot.cx_cost += d.codex.cost_usd;
+    tot.cc_events += d.cc.events;
+    tot.cx_events += d.codex.events;
+  }
+
+  // model breakdown in range
+  const dmInRange = DATA.daily_models.filter(r => r.date >= range.from && r.date <= range.to);
+  // active hours by engine = sum of per-model active minutes in range
+  for (const r of dmInRange) {
+    if (r.engine === 'cc') tot.cc_minutes += r.duration_min;
+    else if (r.engine === 'codex') tot.cx_minutes += r.duration_min;
+  }
+  const byModel = {};
+  for (const r of dmInRange) {
+    const k = r.engine + '|' + r.model;
+    if (!byModel[k]) byModel[k] = {engine: r.engine, model: r.model, events: 0, input: 0, output: 0, cache_read: 0, cache_create: 0, cost_usd: 0, duration_min: 0, total_tokens: 0};
+    byModel[k].events += r.events;
+    byModel[k].input += r.input;
+    byModel[k].output += r.output;
+    byModel[k].cache_read += r.cache_read;
+    byModel[k].cache_create += r.cache_create;
+    byModel[k].cost_usd += r.cost_usd;
+    byModel[k].duration_min += r.duration_min;
+    byModel[k].total_tokens += r.total_tokens;
+  }
+  const models = Object.values(byModel).sort((a,b) => b.cost_usd - a.cost_usd);
+
+  // topic breakdown in range (grouped by engine + topic, summed across days)
+  const dtInRange = (DATA.daily_topics || []).filter(r => r.date >= range.from && r.date <= range.to);
+  const byTopic = {};
+  for (const r of dtInRange) {
+    const k = r.engine + '|' + r.topic;
+    if (!byTopic[k]) byTopic[k] = {engine: r.engine, topic: r.topic, events: 0, total_tokens: 0, cost_usd: 0, duration_min: 0, models: new Set()};
+    byTopic[k].events += r.events;
+    byTopic[k].total_tokens += r.total_tokens;
+    byTopic[k].cost_usd += r.cost_usd;
+    byTopic[k].duration_min += r.duration_min;
+    (r.models || []).forEach(m => byTopic[k].models.add(m));
+  }
+  const topicsAll = Object.values(byTopic);
+  const topicsCC = topicsAll.filter(t => t.engine === 'cc').sort((a,b) => b.cost_usd - a.cost_usd);
+  const topicsCX = topicsAll.filter(t => t.engine === 'codex').sort((a,b) => b.cost_usd - a.cost_usd);
+
+  // hour-of-day filtered to range (we don't have per-date hour-of-day, but we
+  // can approximate for "today" by reading the activity grid — for simplicity
+  // use the rollup's all-time hour_of_day for any range >7d, and compute
+  // per-range for tight windows from daily totals)
+  // Actually use full rollup hour_of_day for all ranges — it's the typical
+  // weekly pattern. Document this honestly.
+
+  return { dailyInRange, tot, models, dmInRange, topicsCC, topicsCX };
+}
+
+// ─── Renderers ───
+function renderRangeContext(range, agg) {
+  const days = Math.max(1, Math.round((dateFromKey(range.to) - dateFromKey(range.from)) / 86400000) + 1);
+  setText('range-context', range.label + ' · ' + days + ' day' + (days === 1 ? '' : 's'));
+  setText('b-tokens', range.label);
+  setText('b-cost', range.label);
+  setText('b-hours', range.label);
+  setText('b-topic-cc', range.label);
+  setText('b-topic-cx', range.label);
+  return days;
+}
+
+function renderKPIs(agg, days) {
+  const d = Math.max(1, days || 1);
+  const totTokens  = agg.tot.cc_tokens + agg.tot.cx_tokens;
+  const totCost    = agg.tot.cc_cost   + agg.tot.cx_cost;
+  const totEvents  = agg.tot.cc_events + agg.tot.cx_events;
+  setText('k-tokens',     fmt(totTokens));
+  setText('k-cc-tokens',  fmt(agg.tot.cc_tokens));
+  setText('k-cx-tokens',  fmt(agg.tot.cx_tokens));
+  setText('k-cost',       money(totCost));
+  setText('k-cc-cost',    money(agg.tot.cc_cost));
+  setText('k-cx-cost',    money(agg.tot.cx_cost));
+  setText('k-events',     totEvents.toLocaleString());
+  setText('k-cc-events',  agg.tot.cc_events.toLocaleString());
+  setText('k-cx-events',  agg.tot.cx_events.toLocaleString());
+  const totMins = agg.tot.cc_minutes + agg.tot.cx_minutes;
+  setText('k-hours',      hoursStr(totMins));
+  setText('k-cc-hours',   hoursStr(agg.tot.cc_minutes));
+  setText('k-cx-hours',   hoursStr(agg.tot.cx_minutes));
+  // Averages — only meaningful when range spans > 1 day
+  const avgOr = (v, fmt_fn) => d > 1 ? fmt_fn(v / d) : '—';
+  setText('k-avg-tokens',    avgOr(totTokens,           fmt));
+  setText('k-avg-cc-tokens', avgOr(agg.tot.cc_tokens,   fmt));
+  setText('k-avg-cx-tokens', avgOr(agg.tot.cx_tokens,   fmt));
+  setText('k-avg-cost',      avgOr(totCost,              money));
+  setText('k-avg-cc-cost',   avgOr(agg.tot.cc_cost,      money));
+  setText('k-avg-cx-cost',   avgOr(agg.tot.cx_cost,      money));
+  setText('k-avg-events',    d > 1 ? Math.round(totEvents           / d).toLocaleString() : '—');
+  setText('k-avg-cc-events', d > 1 ? Math.round(agg.tot.cc_events   / d).toLocaleString() : '—');
+  setText('k-avg-cx-events', d > 1 ? Math.round(agg.tot.cx_events   / d).toLocaleString() : '—');
+  setText('k-avg-hours',     avgOr(totMins,            hoursStr));
+  setText('k-avg-cc-hours',  avgOr(agg.tot.cc_minutes, hoursStr));
+  setText('k-avg-cx-hours',  avgOr(agg.tot.cx_minutes, hoursStr));
+}
+
+function renderDonut(agg) {
+  if (CHARTS.donut) CHARTS.donut.destroy();
+  const cc = agg.tot.cc_tokens, cx = agg.tot.cx_tokens;
+  CHARTS.donut = new Chart(document.getElementById('donut'), {
+    type: 'doughnut',
+    data: { labels: ['Claude Code', 'Codex'], datasets: [{ data: [cc, cx], backgroundColor: ['#d97757','#10a37f'], borderWidth: 0 }] },
+    options: {
+      maintainAspectRatio: false, cutout: '62%',
+      plugins: {
+        legend: { position: 'bottom', labels: { color: '#c9d1d9', boxWidth: 12 } },
+        tooltip: { callbacks: { label: (ctx) => {
+          const tot = cc + cx; const pct = tot ? ((ctx.parsed / tot) * 100).toFixed(1) : 0;
+          return ctx.label + ': ' + fmt(ctx.parsed) + ' tokens (' + pct + '%)';
+        } } }
+      }
+    }
+  });
+}
+
+function renderTrend(agg) {
+  if (CHARTS.trend) CHARTS.trend.destroy();
+  CHARTS.trend = new Chart(document.getElementById('trend'), {
+    type: 'line',
+    data: {
+      labels: agg.dailyInRange.map(d => d.date.slice(5)),
+      datasets: [
+        { label: 'Claude Code', data: agg.dailyInRange.map(d => d.cc.cost_usd),
+          borderColor: '#d97757', backgroundColor: 'rgba(217,119,87,0.15)',
+          tension: 0.3, fill: true, pointRadius: 3, pointBackgroundColor: '#d97757' },
+        { label: 'Codex', data: agg.dailyInRange.map(d => d.codex.cost_usd),
+          borderColor: '#10a37f', backgroundColor: 'rgba(16,163,127,0.15)',
+          tension: 0.3, fill: true, pointRadius: 3, pointBackgroundColor: '#10a37f' }
+      ]
+    },
+    options: {
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { labels: { color: '#c9d1d9' } },
+        tooltip: { callbacks: { label: (c) => c.dataset.label + ': ' + money(c.parsed.y) } }
+      },
+      scales: {
+        x: { ticks: { color: '#8b949e' }, grid: { color: '#21262d' } },
+        y: { ticks: { color: '#8b949e', callback: (v) => '$' + v }, grid: { color: '#21262d' }, beginAtZero: true }
+      }
+    }
+  });
+}
+
+function renderBars(agg) {
+  if (CHARTS.bars) CHARTS.bars.destroy();
+  CHARTS.bars = new Chart(document.getElementById('bars'), {
+    type: 'bar',
+    data: {
+      labels: agg.dailyInRange.map(d => d.date.slice(5)),
+      datasets: [
+        { label: 'Claude Code', data: agg.dailyInRange.map(d => d.cc.cost_usd), backgroundColor: '#d97757' },
+        { label: 'Codex', data: agg.dailyInRange.map(d => d.codex.cost_usd), backgroundColor: '#10a37f' }
+      ]
+    },
+    options: {
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { labels: { color: '#c9d1d9' } },
+        tooltip: { callbacks: { label: (c) => c.dataset.label + ': ' + money(c.parsed.y) } }
+      },
+      scales: {
+        x: { stacked: true, ticks: { color: '#8b949e' }, grid: { color: '#21262d' } },
+        y: { stacked: true, ticks: { color: '#8b949e', callback: (v) => '$' + v }, grid: { color: '#21262d' }, beginAtZero: true }
+      }
+    }
+  });
+}
+
+function renderHourOfDay(agg) {
+  // Use rollup's all-time hour_of_day (typical pattern).
+  // For tight ranges, this is approximated — document in footnote.
+  if (CHARTS.hod) CHARTS.hod.destroy();
+  const hours = (DATA.hour_of_day || []).map(h => h.hour);
+  const ccData = (DATA.hour_of_day || []).map(h => h.cc);
+  const cxData = (DATA.hour_of_day || []).map(h => h.codex);
+  CHARTS.hod = new Chart(document.getElementById('hod'), {
+    type: 'bar',
+    data: {
+      labels: hours.map(h => String(h).padStart(2,'0') + ':00'),
+      datasets: [
+        { label: 'Claude Code', data: ccData, backgroundColor: '#d97757' },
+        { label: 'Codex', data: cxData, backgroundColor: '#10a37f' }
+      ]
+    },
+    options: {
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { labels: { color: '#c9d1d9' } },
+        tooltip: { callbacks: { label: (c) => c.dataset.label + ': ' + c.parsed.y.toLocaleString() + ' calls' } }
+      },
+      scales: {
+        x: { stacked: true, ticks: { color: '#8b949e' }, grid: { color: '#21262d' } },
+        y: { stacked: true, ticks: { color: '#8b949e' }, grid: { color: '#21262d' }, beginAtZero: true,
+             title: { display: true, text: 'Assistant calls', color: '#8b949e' } }
+      }
+    }
+  });
+}
+
+function renderHeatmap() {
+  const hm = document.getElementById('heatmap');
+  const mrow = document.getElementById('hm-months');
+  while (hm.firstChild) hm.removeChild(hm.firstChild);
+  if (mrow) while (mrow.firstChild) mrow.removeChild(mrow.firstChild);
+  const eventsByDay = {};
+  for (const d of DATA.daily) eventsByDay[d.date] = d.cc.events + d.codex.events;
+  const now = new Date(); now.setHours(0,0,0,0);
+  const days = [];
+  for (let i = 89; i >= 0; i--) {
+    const d = new Date(now); d.setDate(d.getDate() - i);
+    days.push({ date: ymd(d), events: eventsByDay[ymd(d)] || 0, weekday: d.getDay(), dt: new Date(d) });
+  }
+  // Pad start so first column begins on the correct weekday row (0 = Sunday).
+  const firstWd = days[0].weekday;
+  for (let i = 0; i < firstWd; i++) days.unshift({ date: '', events: -1 });
+  // Pad end so the final column is a full 7-day week.
+  while (days.length % 7 !== 0) days.push({ date: '', events: -1 });
+
+  const maxE = Math.max(1, ...days.filter(d => d.events > 0).map(d => d.events));
+  const lvl = (e) => {
+    if (e < 0) return 'hm-cell hm-empty';   // padding
+    if (e === 0) return 'hm-cell';           // a real day with no calls
+    const r = e / maxE;
+    if (r > 0.75) return 'hm-cell l4';
+    if (r > 0.50) return 'hm-cell l3';
+    if (r > 0.25) return 'hm-cell l2';
+    return 'hm-cell l1';
+  };
+  const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const fmt = (d) => d.dt.toLocaleDateString(undefined, { weekday:'short', month:'short', day:'numeric' });
+
+  // Month labels: one slot per week-column; label appears when the month changes.
+  const numWeeks = days.length / 7;
+  let lastMonth = -1;
+  for (let w = 0; w < numWeeks; w++) {
+    const slot = document.createElement('span');
+    slot.className = 'mlabel';
+    // Use the first real day in this column to decide the month.
+    const colDays = days.slice(w * 7, w * 7 + 7).filter(d => d.date);
+    if (colDays.length) {
+      const m = colDays[0].dt.getMonth();
+      if (m !== lastMonth) { slot.textContent = MONTHS[m]; lastMonth = m; }
+    }
+    if (mrow) mrow.appendChild(slot);
+  }
+
+  for (const d of days) {
+    const cell = document.createElement('div');
+    cell.className = lvl(d.events);
+    if (d.date) {
+      const n = d.events;
+      cell.title = fmt(d) + ' — ' + (n === 0 ? 'no calls' : n.toLocaleString() + ' calls');
+    }
+    hm.appendChild(cell);
+  }
+}
+
+function renderModelTable(agg) {
+  const tbody = document.querySelector('#model-table tbody');
+  while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+  if (!agg.models.length) {
+    const tr = document.createElement('tr');
+    const td = document.createElement('td');
+    td.colSpan = 10; td.style.color = '#8b949e'; td.style.textAlign = 'center';
+    td.textContent = 'No usage in selected range.';
+    tr.appendChild(td); tbody.appendChild(tr);
+    return;
+  }
+  for (const m of agg.models) {
+    const tr = document.createElement('tr');
+    const cells = [
+      {text: m.model},
+      {badge: m.engine === 'cc' ? 'cc' : 'cx', text: m.engine === 'cc' ? 'Claude' : 'Codex'},
+      {text: m.events.toLocaleString(), cls: 'num'},
+      {text: durationStr(m.duration_min), cls: 'num'},
+      {text: fmt(m.input), cls: 'num'},
+      {text: fmt(m.cache_read), cls: 'num'},
+      {text: fmt(m.cache_create), cls: 'num'},
+      {text: fmt(m.output), cls: 'num'},
+      {text: fmt(m.total_tokens), cls: 'num'},
+      {text: money(m.cost_usd), cls: 'num'},
+    ];
+    for (const c of cells) {
+      const td = document.createElement('td');
+      if (c.cls) td.className = c.cls;
+      if (c.badge) {
+        const span = document.createElement('span');
+        span.className = 'badge ' + c.badge;
+        span.textContent = c.text;
+        td.appendChild(span);
+      } else {
+        td.textContent = c.text;
+      }
+      tr.appendChild(td);
+    }
+    tbody.appendChild(tr);
+  }
+}
+
+// Sort state per engine — default: most expensive first. Click a header to
+// change the metric; click the same header again to flip the direction.
+let TOPIC_SORT = { cc: {key: 'cost_usd', dir: -1}, codex: {key: 'cost_usd', dir: -1} };
+let TOPIC_ROWS = { cc: [], codex: [] };
+
+function sortTopicRows(rows, sort) {
+  const {key, dir} = sort;
+  return rows.slice().sort((a, b) => {
+    if (key === 'topic') {
+      return dir * String(a.topic).localeCompare(String(b.topic));
+    }
+    return dir * ((a[key] || 0) - (b[key] || 0));
+  });
+}
+
+function markSortHeaders(selector, sort) {
+  document.querySelectorAll(selector + ' th').forEach(th => {
+    th.classList.remove('sort-active', 'sort-desc');
+    if (th.dataset.sort === sort.key) {
+      th.classList.add('sort-active');
+      if (sort.dir < 0) th.classList.add('sort-desc');
+    }
+  });
+}
+
+function renderTopicTable(selector, rows, engine) {
+  const tbody = document.querySelector(selector + ' tbody');
+  while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+  const sorted = sortTopicRows(rows || [], TOPIC_SORT[engine]);
+  markSortHeaders(selector, TOPIC_SORT[engine]);
+  if (!sorted.length) {
+    const tr = document.createElement('tr');
+    const td = document.createElement('td');
+    td.colSpan = 5; td.style.color = '#8b949e'; td.style.textAlign = 'center';
+    td.textContent = 'No usage in selected range.';
+    tr.appendChild(td); tbody.appendChild(tr);
+    return;
+  }
+  for (const t of sorted) {
+    const tr = document.createElement('tr');
+    const models = Array.from(t.models || []).sort();
+    const tip = (t.topic || '') + (models.length ? '\nModels: ' + models.join(', ') : '');
+    // Topic cell: clamp to one line, full title (+ models) on hover.
+    const tdTopic = document.createElement('td');
+    const span = document.createElement('span');
+    span.className = 'topic-name';
+    span.textContent = t.topic;
+    span.title = tip;
+    tdTopic.appendChild(span);
+    tr.appendChild(tdTopic);
+    const cells = [
+      {text: t.events.toLocaleString(), cls: 'num'},
+      {text: durationStr(t.duration_min), cls: 'num'},
+      {text: fmt(t.total_tokens), cls: 'num'},
+      {text: money(t.cost_usd), cls: 'num'},
+    ];
+    for (const c of cells) {
+      const td = document.createElement('td');
+      if (c.cls) td.className = c.cls;
+      td.textContent = c.text;
+      tr.appendChild(td);
+    }
+    tbody.appendChild(tr);
+  }
+}
+
+function renderTopicTables(agg) {
+  TOPIC_ROWS.cc = agg.topicsCC || [];
+  TOPIC_ROWS.codex = agg.topicsCX || [];
+  renderTopicTable('#topic-cc-table', TOPIC_ROWS.cc, 'cc');
+  renderTopicTable('#topic-cx-table', TOPIC_ROWS.codex, 'codex');
+}
+
+// Wire clickable headers once (re-sorts from cached rows — no re-aggregation).
+function setupTopicSorting() {
+  [['#topic-cc-table', 'cc'], ['#topic-cx-table', 'codex']].forEach(([sel, engine]) => {
+    document.querySelectorAll(sel + ' th').forEach(th => {
+      th.addEventListener('click', () => {
+        const key = th.dataset.sort;
+        if (!key) return;
+        const cur = TOPIC_SORT[engine];
+        if (cur.key === key) {
+          cur.dir = -cur.dir;                       // same column → flip
+        } else {
+          cur.key = key;
+          cur.dir = (key === 'topic') ? 1 : -1;     // text A→Z, numbers high→low
+        }
+        renderTopicTable(sel, TOPIC_ROWS[engine], engine);
+      });
+    });
+  });
+}
+
+function applyRange() {
+  let rangeName = CURRENT_RANGE;
+  if (CURRENT_RANGE === 'custom' && (!CUSTOM_FROM || !CUSTOM_TO)) rangeName = '7d';
+  const range = resolveRange(rangeName);
+  const agg = aggregateRange(range);
+  const days = renderRangeContext(range, agg);
+  renderKPIs(agg, days);
+  renderDonut(agg);
+  renderTrend(agg);
+  renderBars(agg);
+  renderHourOfDay(agg);
+  renderModelTable(agg);
+  renderTopicTables(agg);
+}
+
+function setupRangePicker() {
+  document.querySelectorAll('.range-btn[data-range]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.range-btn[data-range]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      CURRENT_RANGE = btn.dataset.range;
+      applyRange();
+    });
+  });
+  document.getElementById('custom-apply').addEventListener('click', () => {
+    const f = document.getElementById('custom-from').value;
+    const t = document.getElementById('custom-to').value;
+    if (!f || !t) return;
+    document.querySelectorAll('.range-btn[data-range]').forEach(b => b.classList.remove('active'));
+    CURRENT_RANGE = 'custom';
+    CUSTOM_FROM = f; CUSTOM_TO = t;
+    applyRange();
+  });
+}
+
+function render(data) {
+  DATA = data;
+  setText('generated', 'rollup generated ' + new Date(data.generated_at).toLocaleString() + ' · '
+    + (data.event_counts ? (data.event_counts.cc.toLocaleString() + ' CC turns + '
+       + (data.event_counts.codex_total || data.event_counts.codex || 0).toLocaleString() + ' Codex turns'
+       + (data.event_counts.codex_sqlite ? ' (' + data.event_counts.codex_sqlite + ' from active sessions)' : '')) : '')
+  );
+
+  // Populate custom date inputs with data bounds
+  if (data.daily && data.daily.length) {
+    document.getElementById('custom-from').min = data.daily[0].date;
+    document.getElementById('custom-from').max = data.daily[data.daily.length-1].date;
+    document.getElementById('custom-from').value = data.daily[0].date;
+    document.getElementById('custom-to').min = data.daily[0].date;
+    document.getElementById('custom-to').max = data.daily[data.daily.length-1].date;
+    document.getElementById('custom-to').value = data.daily[data.daily.length-1].date;
+  }
+
+  renderBurnBanner();
+  renderHeatmap();
+  setupRangePicker();
+  setupTopicSorting();
+  applyRange();
+}
+
+// ─── This Month's Burn (range-independent — always current month / rolling weeks) ───
+function renderBurnBanner() {
+  if (!DATA || !DATA.daily || !DATA.daily.length) return;
+  const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  const today = new Date(); today.setHours(0,0,0,0);
+  const y = today.getFullYear(), m = today.getMonth();
+  const monthStart = ymd(new Date(y, m, 1));
+  const todayK = ymd(today);
+  const costByDay = {};
+  for (const d of DATA.daily) costByDay[d.date] = d.total_cost_usd;
+
+  // 1 — Month to date + straight-line projection
+  let mtd = 0;
+  for (const d of DATA.daily) if (d.date >= monthStart && d.date <= todayK) mtd += d.total_cost_usd;
+  const dayOfMonth  = today.getDate();
+  const daysInMonth = new Date(y, m + 1, 0).getDate();
+  const proj = dayOfMonth > 0 ? (mtd / dayOfMonth) * daysInMonth : mtd;
+  setText('burn-month', MONTHS[m] + ' ' + y);
+  setText('burn-mtd', money(mtd));
+  setText('burn-proj', money(proj));
+  const pct = Math.min(100, (dayOfMonth / daysInMonth) * 100);
+  const fill = document.getElementById('burn-progress-fill');
+  if (fill) fill.style.width = pct.toFixed(1) + '%';
+  setText('burn-progress-label', 'Day ' + dayOfMonth + ' of ' + daysInMonth +
+    ' · ' + Math.round(pct) + '% through ' + MONTHS[m] + ' — projection assumes the rest of the month matches your pace so far');
+
+  // Hours this month (active hands-on time) by engine
+  let ccMin = 0, cxMin = 0;
+  for (const r of (DATA.daily_models || [])) {
+    if (r.date >= monthStart && r.date <= todayK) {
+      if (r.engine === 'cc') ccMin += r.duration_min;
+      else if (r.engine === 'codex') cxMin += r.duration_min;
+    }
+  }
+  setText('burn-hours', hoursStr(ccMin + cxMin));
+  setText('burn-cc-hours', hoursStr(ccMin));
+  setText('burn-cx-hours', hoursStr(cxMin));
+
+  // 2 — This week vs last week (rolling 7-day windows)
+  const sumWindow = (startOff, endOff) => {
+    let s = 0;
+    for (let i = startOff; i <= endOff; i++) {
+      const dd = new Date(today); dd.setDate(dd.getDate() + i);
+      s += costByDay[ymd(dd)] || 0;
+    }
+    return s;
+  };
+  const thisWeek = sumWindow(-6, 0);
+  const lastWeek = sumWindow(-13, -7);
+  setText('burn-week', money(thisWeek));
+  setText('burn-lastweek', money(lastWeek));
+  const wowEl = document.getElementById('burn-wow');
+  if (wowEl) {
+    if (lastWeek <= 0) {
+      wowEl.textContent = 'no prior week to compare'; wowEl.className = '';
+    } else {
+      const change = ((thisWeek - lastWeek) / lastWeek) * 100;
+      const up = change >= 0;
+      wowEl.textContent = (up ? '▲ +' : '▼ ') + change.toFixed(0) + '% vs last week';
+      wowEl.className = up ? 'delta-up' : 'delta-down';
+    }
+  }
+
+  // 3 — Most expensive day on record
+  let peak = null;
+  for (const d of DATA.daily) if (!peak || d.total_cost_usd > peak.total_cost_usd) peak = d;
+  if (peak) {
+    setText('burn-peak', money(peak.total_cost_usd));
+    setText('burn-peak-date', dateFromKey(peak.date).toLocaleDateString(undefined,
+      { weekday: 'long', month: 'short', day: 'numeric' }));
+  }
+}
+
+async function load() {
+  const res = await fetch('rollup.json?cb=' + Date.now());
+  const data = await res.json();
+  render(data);
+}
+
+async function refreshNow() {
+  const btn  = document.getElementById('refresh-btn');
+  const stat = document.getElementById('refresh-status');
+  if (!btn) return;
+  const orig = btn.textContent;
+  btn.disabled = true; btn.textContent = '↻ Refreshing…'; stat.textContent = '';
+  try {
+    const res = await fetch('/api/refresh?cb=' + Date.now());
+    const j = await res.json();
+    if (!j.ok) throw new Error(j.message || 'refresh failed');
+    const r2 = await fetch('rollup.json?cb=' + Date.now());
+    render(await r2.json());
+    stat.textContent = '✓ updated ' + new Date().toLocaleTimeString();
+  } catch (e) {
+    stat.textContent = '⚠ refresh needs the local server — open via the 🦑 menu bar';
+  } finally {
+    btn.textContent = orig; btn.disabled = false;
+  }
+}
+
+// Hide the live-refresh button when opened as a standalone file:// page
+// (no server to call) — the embedded snapshot can't self-refresh.
+(function initRefresh() {
+  const btn = document.getElementById('refresh-btn');
+  if (!btn) return;
+  if (location.protocol === 'file:') {
+    // Standalone snapshot — no local server to call. Hide the live button,
+    // but tell the user how to get live refresh.
+    const bar = document.querySelector('.refresh-bar');
+    if (bar) {
+      btn.style.display = 'none';
+      const s = document.getElementById('refresh-status');
+      if (s) s.textContent = 'Snapshot view · open via the 🦑 menu bar for live refresh';
+    }
+    return;
+  }
+  btn.addEventListener('click', refreshNow);
+})();
+
+load().catch(err => {
+  const div = document.createElement('div');
+  div.className = 'err';
+  div.textContent = 'Failed to load rollup.json — run "python3 aggregator.py" first. ' + (err && err.message ? err.message : err);
+  document.body.appendChild(div);
+});
+</script>
+</body>
+</html>

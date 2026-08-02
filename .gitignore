@@ -1,0 +1,34 @@
+# ── Never commit personal data or secrets ──────────────────────────────
+# Runtime state / usage data (these hold YOUR real usage numbers)
+*.log
+pet.json
+rollup.json
+*-tokens.json
+*-rate-limits.json
+*-state.json
+*-activity.json
+*-calibration.json
+.clawd-pet-*
+.rick-pet-*
+
+# Secrets (belong in macOS Keychain, never in the repo)
+.env
+*.env
+secrets.env
+*.pem
+*.key
+id_*
+*.session
+credentials*
+*token*.txt
+
+# Build artifacts / bundles
+*.app/
+build/
+*.o
+*.dSYM/
+
+# System
+.DS_Store
+__pycache__/
+*.pyc
