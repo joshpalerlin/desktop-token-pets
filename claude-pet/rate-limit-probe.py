@@ -227,6 +227,10 @@ def main():
         print("RAW rate-limit headers:", json.dumps(rl_headers, indent=2), file=sys.stderr)
 
     data = _normalize(headers)
+    if data["five_hour"]["used_pct"] is None and data["seven_day"]["used_pct"] is not None:
+        # Plans with no 5-hour window (e.g. Ultra) send only 7d headers.
+        # No 5h limit = nothing used of it: show the 5h gauge as full.
+        data["five_hour"] = {"used_pct": 0.0, "resets_at": None, "no_limit": True}
     if data["five_hour"]["used_pct"] is None:
         # API succeeded but no rate-limit headers — likely API tier without
         # plan tracking. Print headers for debug, don't write.
